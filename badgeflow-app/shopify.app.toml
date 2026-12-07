@@ -37,6 +37,14 @@ api_version = "2026-07"
   uri = "/webhooks/shop/redact"
   compliance_topics = [ "shop/redact" ]
 
+# Network access (required from 2026-12-08 for apps with a theme app extension
+# or an app proxy). BadgeFlow's storefront code contacts nothing outside Shopify: badgeflow.js is
+# served from Shopify's CDN, config comes from an app metafield in Liquid, and
+# the only fetch is the store's own /products/{handle}.js. No links to external
+# sites, so no navigation hosts.
+[network_access]
+allowed_sources = [ ]
+
 [auth]
 redirect_urls = [ "https://dev.badgeflow.mpctrades.com/auth/callback" ]
 
