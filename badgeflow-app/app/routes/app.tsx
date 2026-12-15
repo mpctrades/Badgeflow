@@ -6,6 +6,7 @@ import { AppProvider } from "@shopify/shopify-app-react-router/react";
 import { authenticate } from "../shopify.server";
 import { ToastProvider } from "../components/toast";
 import { refreshPlan } from "../lib/billing.server";
+import { POLARIS_URL } from "../lib/polaris";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
@@ -20,7 +21,7 @@ export default function App() {
   const { apiKey } = useLoaderData<typeof loader>();
 
   return (
-    <AppProvider embedded apiKey={apiKey}>
+    <AppProvider polarisUrl={POLARIS_URL} apiKey={apiKey}>
       <s-app-nav>
         <s-link href="/app">Home</s-link>
         <s-link href="/app/campaigns">Campaigns</s-link>
@@ -45,7 +46,7 @@ export function ErrorBoundary() {
   if (isRouteErrorResponse(error)) return boundary.error(error);
   console.error("[BadgeFlow]", error);
   return (
-    <AppProvider embedded apiKey={data?.apiKey ?? ""}>
+    <AppProvider polarisUrl={POLARIS_URL} apiKey={data?.apiKey ?? ""}>
       <s-page heading="Something went wrong">
         <s-section>
           <s-stack direction="block" gap="base">

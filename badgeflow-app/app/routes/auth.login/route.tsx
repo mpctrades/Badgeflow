@@ -1,7 +1,7 @@
-import { AppProvider } from "@shopify/shopify-app-react-router/react";
 import type { LoaderFunctionArgs } from "react-router";
 import { useLoaderData } from "react-router";
 
+import { POLARIS_URL } from "../../lib/polaris";
 import { login } from "../../shopify.server";
 import { loginErrorMessage } from "./error.server";
 
@@ -22,7 +22,8 @@ export default function Auth() {
   const { error } = useLoaderData<typeof loader>();
 
   return (
-    <AppProvider embedded={false}>
+    <>
+      <script src={POLARIS_URL} />
       <s-page>
         <s-section heading="Open BadgeFlow from Shopify">
           <s-stack direction="block" gap="base">
@@ -34,6 +35,6 @@ export default function Auth() {
           </s-stack>
         </s-section>
       </s-page>
-    </AppProvider>
+    </>
   );
 }
