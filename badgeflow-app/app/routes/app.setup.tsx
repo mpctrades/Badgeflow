@@ -4,7 +4,8 @@ import { badgeTextColor } from "../lib/badges";
 import { previewText } from "../lib/smart-badges";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
-import { PLANS, productsLabel, runningWindows, setupSteps, storefrontStatus, type PlanId } from "../lib/campaign";
+import { refreshPlan } from "../lib/billing.server";
+import { PLANS, productsLabel, runningWindows, setupSteps, storefrontStatus } from "../lib/campaign";
 import { fetchPreviewProducts, fetchTotalProductCount, formatPrice } from "../lib/shopify-catalog.server";
 import { useActionToast } from "../lib/use-toast";
 import { useEmbedStatus } from "../lib/use-embed-status";
@@ -12,15 +13,18 @@ import { badgedProductCount, syncStorefrontIfStale, themeEditorEmbedLink } from 
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
-  const [settings, campaigns, previewProducts, totalProducts, sync] = await Promise.all([
+  const [settings, campaigns, previewProducts, totalProducts, sync, billing] = await Promise.all([
     db.shopSettings.upsert({ where: { shop: session.shop }, update: {}, create: { shop: session.shop } }),
     db.campaign.findMany({ where: { shop: session.shop }, orderBy: { createdAt: "desc" } }),
     fetchPreviewProducts(admin, 1),
     fetchTotalProductCount(admin),
     syncStorefrontIfStale(admin, session.shop),
+    // This page names the merchant's plan and price, so like the Plan page it
+    // must match Shopify's own plan page: never show a cached plan.
+    refreshPlan(admin, session.shop, { force: true }),
   ]);
 
-  const plan = (settings.plan in PLANS ? settings.plan : "free") as PlanId;
+  const plan = billing.plan;
   const windows = runningWindows(campaigns, plan);
   const live = campaigns.filter((c) => storefrontStatus(c, windows) === "live");
 
@@ -53,6 +57,9 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         }
       : null,
     plan,
+    // After a downgrade Shopify already marks the new plan as current, while
+    // the limits of `plan` stay on until the billing cycle ends.
+    shownPlan: billing.pendingPlan ?? plan,
     badgedProductCount: badgedProductCount(sync.config, totalProducts),
   };
 };
@@ -117,7 +124,7 @@ const HELP = [
 ];
 
 export default function Setup() {
-  const { settings, campaignCount, storefrontUrl, editorLink, featured, product, plan, badgedProductCount } =
+  const { settings, campaignCount, storefrontUrl, editorLink, featured, product, plan, shownPlan, badgedProductCount } =
     useLoaderData<typeof loader>();
   // Embed status straight from Shopify; falls back to the merchant's own
   // confirmation when App Bridge can't answer.
@@ -141,6 +148,8 @@ export default function Setup() {
         : `${words[doneCount] ?? doneCount} ${doneCount === 1 ? "is" : "are"} already done. ${words[left] ?? left} left — about ${left * 60} seconds.`;
 
   const planInfo = PLANS[plan];
+  const shownInfo = PLANS[shownPlan];
+  const shownLimit = shownInfo.limit === Infinity ? null : shownInfo.limit;
   const limit = planInfo.limit === Infinity ? null : planInfo.limit;
   const usagePct = limit ? Math.min(100, (badgedProductCount / limit) * 100) : 100;
 
@@ -295,14 +304,19 @@ export default function Setup() {
         <div className="bfs-col">
           <s-section>
             <div className="bfs-row" style={{ marginBottom: 6 }}>
-              <s-text fontWeight="bold">You&apos;re on {planInfo.label}</s-text>
-              {plan === "free" && <span className="bfs-chip">No card needed</span>}
+              <s-text fontWeight="bold">You&apos;re on {shownInfo.label}</s-text>
+              {shownPlan === "free" && <span className="bfs-chip">No card needed</span>}
             </div>
             <div className="bfs-muted" style={{ marginBottom: 12 }}>
-              {plan === "free"
+              {shownPlan === "free"
                 ? `Free for life — badges on ${PLANS.free.limit} products, ${PLANS.free.liveCampaignLimit} live campaign, the whole badge library and scheduling.`
-                : `${planInfo.price}${planInfo.period} — ${limit ? `badges on ${limit} products` : "unlimited products"} and unlimited live campaigns.`}
+                : `${shownInfo.price}${shownInfo.period} — ${shownLimit ? `badges on ${shownLimit} products` : "unlimited products"} and unlimited live campaigns.`}
             </div>
+            {shownPlan !== plan && (
+              <div className="bfs-muted" style={{ marginBottom: 12 }}>
+                {planInfo.label} features stay on until the end of this billing cycle, then {shownInfo.label} limits apply.
+              </div>
+            )}
             <div className="bfs-row" style={{ fontSize: 12, marginBottom: 4 }}>
               <span>Products badged</span>
               <span>{badgedProductCount}{limit ? ` / ${limit}` : ""}</span>
