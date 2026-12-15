@@ -13,14 +13,13 @@ import { parseTags, tagSearchQuery } from "../lib/smart-badges";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
-  const url = new URL(request.url);
 
-  // Shopify redirects here after the merchant approves a plan (the plan's
-  // welcome link), so skip the cache and read the new plan straight away.
-  const force = url.searchParams.has("plan_handle") || url.searchParams.has("refresh");
+  // This page must always match Shopify's own plan page (merchants and app
+  // reviewers come straight back here from it, often with the back arrow
+  // rather than the plan's welcome link), so never show a cached plan.
   const [campaigns, billing, totalProducts, shopInfo] = await Promise.all([
     db.campaign.findMany({ where: { shop: session.shop } }),
-    refreshPlan(admin, session.shop, { force }),
+    refreshPlan(admin, session.shop, { force: true }),
     fetchTotalProductCount(admin),
     fetchShopInfo(admin),
   ]);
@@ -154,13 +153,18 @@ export default function Plan() {
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => {
     if (!searchParams.has("plan_handle")) return;
-    show(`You're on ${PLANS[plan].label} — thanks for choosing BadgeFlow`);
+    show(`You're on ${PLANS[shown].label} — thanks for choosing BadgeFlow`);
     const next = new URLSearchParams(searchParams);
     next.delete("plan_handle");
     setSearchParams(next, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The plan Shopify's plan page marks as "Current". After a downgrade Shopify
+  // already shows the new plan there while the paid plan's features stay on
+  // until the billing cycle ends, so show that plan here too and keep the
+  // limits of the plan still in effect (`plan`).
+  const shown: PlanId = billing.pendingPlan ?? plan;
   const current = PLANS[plan];
   const limit = current.limit;
   const liveLimit = current.liveCampaignLimit;
@@ -173,13 +177,13 @@ export default function Plan() {
   const fitting =
     ORDER.find((id) => PLANS[id].limit >= wantedProductCount && PLANS[id].liveCampaignLimit >= wantedCampaigns) ??
     "unlimited";
-  const recommended: PlanId | null = ORDER.indexOf(fitting) > ORDER.indexOf(plan) ? fitting : null;
+  const recommended: PlanId | null = ORDER.indexOf(fitting) > ORDER.indexOf(shown) ? fitting : null;
 
   const pct = (n: number, max: number) => (max === Infinity ? 100 : Math.min(100, (n / Math.max(max, 1)) * 100));
   const barColor = (n: number, max: number) => (n > max ? "#C70A24" : n / max >= 0.8 ? "#B98900" : "#303030");
 
   function planPitch(id: PlanId): string {
-    if (id !== recommended || id === plan) return TAGLINES[id];
+    if (id !== recommended || id === shown) return TAGLINES[id];
     const p = PLANS[id];
     const parts: string[] = [];
     if (limit !== Infinity) {
@@ -213,15 +217,17 @@ export default function Plan() {
           <div>
             <div className="bfp-eyebrow">Current plan</div>
             <div style={{ fontSize: 20, fontWeight: 700, marginTop: 6 }}>
-              {current.label}{" "}
+              {PLANS[shown].label}{" "}
               <span className="bfp-muted" style={{ fontWeight: 500 }}>
-                {monthlyPrice(plan) === 0 ? "$0 for life" : `${current.price}${current.period}`}
+                {monthlyPrice(shown) === 0 ? "$0 for life" : `${PLANS[shown].price}${PLANS[shown].period}`}
               </span>
             </div>
             {trialEnds && <div className="bfp-muted">Free trial until {trialEnds}</div>}
             {billing.cancelAtEndOfCycle && <div className="bfp-muted">Cancels at the end of this billing cycle</div>}
-            {billing.pendingPlan && billing.pendingPlan !== plan && (
-              <div className="bfp-muted">Changes to {PLANS[billing.pendingPlan].label} next billing cycle</div>
+            {shown !== plan && (
+              <div className="bfp-muted">
+                {current.label} features stay on until the end of this billing cycle, then {PLANS[shown].label} limits apply.
+              </div>
             )}
             {billing.error && <div className="bfp-muted" style={{ color: "#8E1F0B" }}>{billing.error}</div>}
           </div>
@@ -262,7 +268,7 @@ export default function Plan() {
       <div className="bfp-cards">
         {ORDER.map((id) => {
           const p = PLANS[id];
-          const isCurrent = id === plan;
+          const isCurrent = id === shown;
           const isRec = id === recommended && !isCurrent;
           const price = priceLine(id);
           return (
@@ -291,7 +297,7 @@ export default function Plan() {
                   // Shopify's plan selection page handles approval, decline,
                   // proration and trials.
                   <s-button href={pricingUrl} target="_top" inlineSize="fill" variant={isRec ? "primary" : "secondary"}>
-                    {ORDER.indexOf(id) > ORDER.indexOf(plan) ? `Upgrade to ${p.label}` : `Switch to ${p.label}`}
+                    {ORDER.indexOf(id) > ORDER.indexOf(shown) ? `Upgrade to ${p.label}` : `Switch to ${p.label}`}
                   </s-button>
                 )}
                 <div className="bfp-muted" style={{ textAlign: "center", marginTop: 8, minHeight: 16 }}>
