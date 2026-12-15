@@ -5,6 +5,7 @@ import { previewText } from "../lib/smart-badges";
 import { authenticate } from "../shopify.server";
 import db from "../db.server";
 import { refreshPlan } from "../lib/billing.server";
+import { shownPlan as planToShow } from "../lib/shown-plan";
 import { PLANS, productsLabel, runningWindows, setupSteps, storefrontStatus } from "../lib/campaign";
 import { fetchPreviewProducts, fetchTotalProductCount, formatPrice } from "../lib/shopify-catalog.server";
 import { useActionToast } from "../lib/use-toast";
@@ -59,7 +60,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     plan,
     // After a downgrade Shopify already marks the new plan as current, while
     // the limits of `plan` stay on until the billing cycle ends.
-    shownPlan: billing.pendingPlan ?? plan,
+    shownPlan: planToShow(billing),
     badgedProductCount: badgedProductCount(sync.config, totalProducts),
   };
 };

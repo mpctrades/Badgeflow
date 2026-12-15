@@ -812,7 +812,7 @@ export function CampaignWizard({
                     {overLimit ? (
                       <s-banner tone="warning" heading={`Only ${limit} of these ${productsCount} products will show the badge`}>
                         <s-paragraph>
-                          The {PLANS[plan].label} plan badges up to {limit} products at a time.{" "}
+                          Your plan badges up to {limit} products at a time.{" "}
                           {badgeKind === "sale"
                             ? `BadgeFlow gives the ${limit} spots to products that are on sale first.`
                             : badgeKind === "new"
@@ -827,7 +827,7 @@ export function CampaignWizard({
                         </s-paragraph>
                       </s-banner>
                     ) : (
-                      <s-text color="subdued" fontSize="small">Fits the {PLANS[plan].label} plan.</s-text>
+                      <s-text color="subdued" fontSize="small">Fits your plan.</s-text>
                     )}
                   </div>
                 </s-stack>
@@ -909,7 +909,7 @@ export function CampaignWizard({
                     ["Ends", hasEndDate ? (endInstant ? formatInZone(endInstant, timezone) : "Pick an end date") : "No end date"],
                     ["Timezone", timezone],
                     ["Theme connection", embedOn ? "App embed is on" : "App embed is off"],
-                    ["Plan check", `${productsCount} of ${limit === Infinity ? "∞" : limit} — ${PLANS[plan].label} plan${overLimit ? ` (only ${limit} get the badge)` : " ✓"}`],
+                    ["Plan check", `${productsCount} of ${limit === Infinity ? "∞" : limit} products on your plan${overLimit ? ` (only ${limit} get the badge)` : " ✓"}`],
                   ].map(([k, v]) => (
                     <div key={String(k)}>
                       <s-text color="subdued">{k}</s-text>

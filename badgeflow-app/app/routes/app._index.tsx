@@ -5,8 +5,10 @@ import { kindLabel, previewText, shapeRadius } from "../lib/smart-badges";
 import { authenticate } from "../shopify.server";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import db from "../db.server";
+import { refreshPlan } from "../lib/billing.server";
+import { shownPlan } from "../lib/shown-plan";
 import {
-  BRAND, PLANS, productsLabel, runningWindows, setupSteps, statusLabel, statusTone, storefrontStatus, type PlanId,
+  BRAND, PLANS, productsLabel, runningWindows, setupSteps, statusLabel, statusTone, storefrontStatus,
 } from "../lib/campaign";
 import { fetchPreviewProducts, fetchShopInfo, fetchTotalProductCount, formatPrice } from "../lib/shopify-catalog.server";
 import { badgedProductCount, syncStorefrontIfStale } from "../lib/storefront-sync.server";
@@ -35,7 +37,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
   const now = new Date();
 
-  const [campaigns, settings, shopInfo, totalProducts, sync] = await Promise.all([
+  const [campaigns, settings, shopInfo, totalProducts, sync, billing] = await Promise.all([
     db.campaign.findMany({ where: { shop: session.shop }, orderBy: { createdAt: "desc" } }),
     db.shopSettings.upsert({ where: { shop: session.shop }, update: {}, create: { shop: session.shop } }),
     fetchShopInfo(admin),
@@ -43,10 +45,14 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
     // Keeps collection membership fresh on the storefront, at most every
     // few minutes rather than on every visit.
     syncStorefrontIfStale(admin, session.shop),
+    // Home names the merchant's plan, so like the Plan page it must match
+    // Shopify's own plan page: never show a cached plan.
+    refreshPlan(admin, session.shop, { force: true }),
   ]);
   const fmt = dateFormatters(shopInfo.ianaTimezone);
 
-  const plan = (settings.plan in PLANS ? settings.plan : "free") as PlanId;
+  const plan = billing.plan;
+  const shown = shownPlan(billing);
   const limit = PLANS[plan].limit;
   const windows = runningWindows(campaigns, plan, now);
   const withStatus = campaigns.map((c) => ({ ...c, computedStatus: storefrontStatus(c, windows, now) }));
@@ -119,8 +125,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       scheduledDetail,
       badgedCount,
       limit: limit === Infinity ? null : limit,
-      planLabel: PLANS[plan].label,
-      canUpgrade: plan !== "unlimited",
+      planLabel: PLANS[shown].label,
+      // Paid limits still in effect after a downgrade, until the cycle ends.
+      endingPlanLabel: shown !== plan ? PLANS[plan].label : null,
+      canUpgrade: shown !== "unlimited",
     },
     preview: {
       badge: previewCampaign
@@ -286,7 +294,9 @@ export default function Index() {
               </div>
             )}
             <div className="bf-muted" style={{ color: slotsLeft !== null && slotsLeft <= 5 ? "#8E1F0B" : undefined }}>
-              {slotsLeft === null
+              {stats.endingPlanLabel
+                ? `You're on ${stats.planLabel}. ${stats.endingPlanLabel} features stay on until the end of this billing cycle.`
+                : slotsLeft === null
                 ? `Unlimited on the ${stats.planLabel} plan`
                 : slotsLeft <= 0
                   ? `Limit reached — extra products show no badge on ${stats.planLabel}`

@@ -9,6 +9,7 @@ import { badgedProductCount, syncStorefrontIfStale } from "../lib/storefront-syn
 import { formatDateInZone } from "../lib/timezone";
 import { useToast } from "../components/toast";
 import { pricingAdminLink, refreshPlan } from "../lib/billing.server";
+import { shownPlan } from "../lib/shown-plan";
 import { parseTags, tagSearchQuery } from "../lib/smart-badges";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -164,7 +165,7 @@ export default function Plan() {
   // already shows the new plan there while the paid plan's features stay on
   // until the billing cycle ends, so show that plan here too and keep the
   // limits of the plan still in effect (`plan`).
-  const shown: PlanId = billing.pendingPlan ?? plan;
+  const shown: PlanId = shownPlan(billing);
   const current = PLANS[plan];
   const limit = current.limit;
   const liveLimit = current.liveCampaignLimit;
@@ -223,7 +224,7 @@ export default function Plan() {
               </span>
             </div>
             {trialEnds && <div className="bfp-muted">Free trial until {trialEnds}</div>}
-            {billing.cancelAtEndOfCycle && <div className="bfp-muted">Cancels at the end of this billing cycle</div>}
+            {billing.cancelAtEndOfCycle && shown === plan && <div className="bfp-muted">Cancels at the end of this billing cycle</div>}
             {shown !== plan && (
               <div className="bfp-muted">
                 {current.label} features stay on until the end of this billing cycle, then {PLANS[shown].label} limits apply.

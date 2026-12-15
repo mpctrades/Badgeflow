@@ -99,7 +99,6 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
         ? {
             count: published.handles.length,
             limit: PLANS[plan].limit,
-            planLabel: PLANS[plan].label,
             how:
               campaign.badgeKind === "sale"
                 ? "products that are on sale first"
@@ -239,8 +238,8 @@ export default function StorefrontPreview() {
         )}
 
         {trimmed && (
-          <s-banner tone="info" heading={`Showing on ${trimmed.count} products — the ${trimmed.planLabel} plan limit`}>
-            This campaign targets all products, and the {trimmed.planLabel} plan badges up to {trimmed.limit} at a time, so
+          <s-banner tone="info" heading={`Showing on ${trimmed.count} products — your plan's limit`}>
+            This campaign targets all products, and your plan badges up to {trimmed.limit} at a time, so
             BadgeFlow picks {trimmed.how}. Products outside those show no badge — that&apos;s expected, not a theme
             problem. Target a collection or tag to choose which products, or{" "}
             <s-link href="/app/plan">upgrade to badge every product</s-link>.
